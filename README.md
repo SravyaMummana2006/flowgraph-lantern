@@ -10,74 +10,37 @@ Each declarative `CaseSpec` runs inside an isolated temporary directory so check
 
 ```mermaid
 flowchart TD
-    subgraph INPUT["1. Input & Case Spec"]
-        GRC["GRC flowgraph (.grc)"]
-        HB["Optional hier-block (.grc)"]
+    IN["Input: .grc flowgraph (+ optional hier-block)"] --> DEP{"Deps found? (cmake, C++17, Gnuradio, optional Qt)"}
+    DEP -- "missing" --> SKIP["SKIPPED: missing dependency"]
+    DEP -- "ok" --> PIPE
+
+    subgraph PIPE["Temp Build Directory (fixtures never modified)"]
+        direction TB
+        GEN["1. Generate C++ (GRC + optional hier-block)"]
+        CFG["2. Configure (CMake, merges -I hier flags)"]
+        BLD["3. Compile & link (cmake --build)"]
+        RUN["4. Run binary (optional, with timeout)"]
+        GEN --> CFG --> BLD --> RUN
     end
 
-    subgraph DEPS["2. Dependency Check"]
-        CHK{"Toolchain & GNU Radio deps?"}
-        SKIP["SKIPPED: missing dependency"]
-    end
+    PIPE -- "error / timeout" --> FAIL["FAILED: stage diagnostic"]
+    RUN -- "ok" --> PASS["PASSED"]
 
-    subgraph GEN["3. C++ Generation (GRC)"]
-        HBGEN["Generate hier-block (.hpp, .block.yml)"]
-        FGGEN["Validate & generate (.hpp, .cpp, CMakeLists.txt)"]
-    end
+    SKIP --> REP["HarnessReport (text / JSON, timings & logs)"]
+    PASS --> REP
+    FAIL --> REP
 
-    subgraph BUILD["4. Build Pipeline"]
-        CFG["CMake configure (merges -I hier flags)"]
-        CMP["Compile & link (cmake --build --parallel)"]
-    end
-
-    subgraph VERIFY["5. Execution & Check"]
-        DEC{"execute=True?"}
-        RUN["Run binary (timeout + stdout check)"]
-    end
-
-    subgraph REPORT["6. Report Output"]
-        PASS["PASSED"]
-        FAIL["FAILED (first stage diagnostic)"]
-        OUT["HarnessReport (text / JSON)"]
-    end
-
-    GRC --> CHK
-    HB -. "if hier_block_specs set" .-> HBGEN
-    CHK -- "missing" --> SKIP
-    CHK -- "present" --> FGGEN
-    HBGEN --> FGGEN
-
-    FGGEN -- "ok" --> CFG
-    CFG -- "ok" --> CMP
-    CMP -- "ok" --> DEC
-    DEC -- "yes" --> RUN
-    DEC -- "no" --> PASS
-    RUN -- "ok" --> PASS
-
-    FGGEN -- "validation / gen error" --> FAIL
-    HBGEN -- "error" --> FAIL
-    CFG -- "error / timeout" --> FAIL
-    CMP -- "error / timeout" --> FAIL
-    RUN -- "error / timeout" --> FAIL
-
-    SKIP --> OUT
-    PASS --> OUT
-    FAIL --> OUT
-
-    classDef input fill:#eef2f7,stroke:#4a607a,color:#1f2d3d,stroke-width:1px;
+    classDef neutral fill:#f1f3f4,stroke:#5f6368,color:#202124,stroke-width:1px;
     classDef stage fill:#e8f0fe,stroke:#3b6cc4,color:#173b7a,stroke-width:1.5px;
     classDef pass fill:#e6f4ea,stroke:#1e8e3e,color:#137333,stroke-width:1.5px;
     classDef skip fill:#fef7e0,stroke:#d98a00,color:#8a5300,stroke-width:1.5px,stroke-dasharray: 5 4;
     classDef fail fill:#fce8e6,stroke:#c5221f,color:#8c1d18,stroke-width:1.5px;
-    classDef report fill:#f3f4f6,stroke:#4b5563,color:#1f2937,stroke-width:1.5px;
 
-    class GRC,HB input;
-    class CHK,DEC input;
-    class HBGEN,FGGEN,CFG,CMP,RUN stage;
+    class IN,DEP,REP neutral;
+    class GEN,CFG,BLD,RUN stage;
     class PASS pass;
     class SKIP skip;
     class FAIL fail;
-    class OUT report;
 ```
 
 ## Summary of Fixes
